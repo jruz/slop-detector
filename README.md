@@ -141,7 +141,7 @@ Checks `justfile`, `*.just`, and `*.justfile` recursively, including dot-prefixe
 
 ### Nushell
 
-Checks `.nu` files, scripts with a `nu` shebang, and Just recipes with a `nu` shebang. Recipe diagnostics use the original Justfile line numbers.
+Checks `.nu` files, scripts with a `nu` shebang, and Just recipes with a `nu` shebang. Recipe analysis requires `just` on `PATH` and never runs recipes or evaluates runtime expressions. Findings identify the root Justfile and module-qualified recipe name. Line numbers are relative to the recipe body. Recipes that require `source_directory()` or `source_file()` are skipped when their defining file is unknown.
 
 - `no-catch-exit` - Don't catch an error just to print it and `exit` or swallow it
 - `no-complete-rethrow` - Reject captured exit-status rethrows without prior handling of expected nonzero statuses

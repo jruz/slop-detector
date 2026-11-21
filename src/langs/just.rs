@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs;
 
 use tree_sitter::{Node, Parser, Tree};
@@ -546,90 +547,7 @@ fn run_rules(files: &[ParsedJust], rules: &[Rule]) -> Vec<Violation> {
         .collect()
 }
 
-fn render_error(path: &str, error: &just_render::Error) -> AppError {
-    let file = path.to_string();
-    let message = error.to_string();
-    if let just_render::Error::Io(source) = error {
-        return crate::types::read_error(file, source);
-    }
-    AppError::Parse { file, message }
-}
-
-fn nushell_recipe_sources(
-    document: &just_render::Document<'_>,
-    graph: &just_render::Parents,
-    documents: &[just_render::Document<'_>],
-) -> (Vec<(String, just_render::Rendered)>, Vec<AppError>) {
-    let mut recipes = Vec::new();
-    let root = document.tree.root_node();
-    let source_bytes = document.source.as_bytes();
-    find_recipes(root, &mut recipes);
-    let mut sources = Vec::new();
-    let mut errors = Vec::new();
-    for recipe in recipes
-        .into_iter()
-        .filter(|recipe| is_nu_recipe(*recipe, source_bytes))
-    {
-        let name = if let Ok(Some(found_name)) = recipe_name(recipe, source_bytes) {
-            found_name.to_string()
-        } else {
-            errors.push(AppError::Parse {
-                file: document.path.to_string(),
-                message: "could not identify recipe".to_string(),
-            });
-            continue;
-        };
-        match just_render::render(document, recipe, graph, documents) {
-            Ok(rendered) => {
-                let named = rendered.into_iter().map(|source| (name.clone(), source));
-                sources.extend(named);
-            }
-            Err(err) => {
-                let diagnostic = match err {
-                    just_render::Error::Static { line, message } => AppError::Recipe {
-                        file: document.path.to_string(),
-                        recipe: name,
-                        message: format!("{message} (line {line})"),
-                    },
-                    error => render_error(document.path, &error),
-                };
-                errors.push(diagnostic);
-            }
-        }
-    }
-    (sources, errors)
-}
-
-pub struct NushellRecipe {
-    pub path: String,
-    pub name: String,
-    pub source: String,
-    pub directory: std::path::PathBuf,
-}
-
-fn syntax_errors(node: Node<'_>) -> Vec<String> {
-    if node.is_error() || node.is_missing() {
-        let start = node.start_position();
-        let end = node.end_position();
-        let kind = node.kind();
-        let issue = if node.is_missing() {
-            "missing"
-        } else {
-            "unexpected"
-        };
-        return vec![format!(
-            "line {}, column {} to line {}, column {}: {issue} {kind}",
-            start.row + 1,
-            start.column + 1,
-            end.row + 1,
-            end.column + 1
-        )];
-    }
-    let mut cursor = node.walk();
-    node.children(&mut cursor).flat_map(syntax_errors).collect()
-}
-
-pub fn nushell_sources() -> (Vec<NushellRecipe>, Vec<AppError>) {
+pub fn nushell_sources() -> (Vec<just_render::NushellRecipe>, Vec<AppError>) {
     let (paths, mut errors) = find(PATTERNS, EXCLUDES);
     let mut parser = match create_parser() {
         Ok(parser) => parser,
@@ -643,41 +561,28 @@ pub fn nushell_sources() -> (Vec<NushellRecipe>, Vec<AppError>) {
     };
     let (files, parse_errors) = parse(paths, &mut parser);
     errors.extend(parse_errors);
-    let documents: Vec<_> = files
-        .iter()
-        .map(|file| just_render::Document {
-            path: &file.path,
-            source: &file.source,
-            tree: &file.tree,
-        })
-        .collect();
-    let graph = match just_render::parents(&documents) {
-        Ok(graph) => graph,
-        Err(err) => {
-            let diagnostic = render_error("just", &err);
-            errors.push(diagnostic);
-            return (Vec::new(), errors);
-        }
-    };
-    let mut sources = Vec::new();
-    for file in &documents {
+    let mut referenced = HashSet::new();
+    for file in &files {
         let root = file.tree.root_node();
-        if root.has_error() {
-            errors.push(AppError::Parse {
-                file: file.path.to_string(),
-                message: syntax_errors(root).join("; "),
-            });
-            continue;
+        match just_render::references(&file.path, &file.source, root) {
+            Ok(dependencies) => referenced.extend(dependencies),
+            Err(error) => errors.push(error),
         }
-        let (recipes, render_errors) = nushell_recipe_sources(file, &graph, &documents);
-        errors.extend(render_errors);
-        let extracted = recipes.into_iter().map(|(name, rendered)| NushellRecipe {
-            path: file.path.to_string(),
-            name,
-            source: rendered.source,
-            directory: rendered.directory,
-        });
-        sources.extend(extracted);
+    }
+    let mut sources = Vec::new();
+    for file in files {
+        match fs::canonicalize(&file.path) {
+            Ok(path) if referenced.contains(&path) => {}
+            Ok(_) => {
+                let (recipes, failures) = just_render::extract(&file.path);
+                sources.extend(recipes);
+                errors.extend(failures);
+            }
+            Err(error) => {
+                let diagnostic = crate::types::read_error(file.path, &error);
+                errors.push(diagnostic);
+            }
+        }
     }
     (sources, errors)
 }
@@ -715,29 +620,6 @@ mod tests {
         let mut parser = create_parser().expect("parser should load");
         let tree = parser.parse(&source, None).expect("should parse");
         (source, tree)
-    }
-
-    #[test]
-    fn extracts_nushell_recipes_with_original_lines() {
-        let (source, tree) = parse_fixture("nushell-rules");
-        let document = just_render::Document {
-            path: "tests/fixtures/just/nushell-rules.just",
-            source: &source,
-            tree: &tree,
-        };
-        let graph = std::collections::HashMap::new();
-        let documents = [document];
-        let input = documents.first().expect("document exists");
-        let (scripts, errors) = nushell_recipe_sources(input, &graph, &documents);
-        assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(scripts.len(), 3);
-        let curl_lines: Vec<usize> = scripts
-            .iter()
-            .flat_map(|(_, script)| script.source.lines().enumerate())
-            .filter(|(_, line)| line.contains("^curl"))
-            .map(|(index, _)| index + 1)
-            .collect();
-        assert_eq!(curl_lines, vec![3, 15]);
     }
 
     #[test]

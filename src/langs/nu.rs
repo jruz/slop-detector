@@ -698,7 +698,23 @@ fn run_rules(files: &[ParsedNu]) -> CheckResult {
                 .into_owned(),
             None => file.path.clone(),
         };
-        let rules = |analysis: &Analysis<'_>| violations_of(&file.path, analysis);
+        let rules = |analysis: &Analysis<'_>| {
+            let findings = violations_of(&file.path, analysis);
+            let Some(recipe) = &file.recipe else {
+                return findings;
+            };
+            findings
+                .into_iter()
+                .map(|violation| Violation {
+                    errors: violation
+                        .errors
+                        .iter()
+                        .map(|error| format!("recipe `{recipe}`, {error}"))
+                        .collect(),
+                    ..violation
+                })
+                .collect()
+        };
         let analyzed = match file.directory.as_deref() {
             Some(directory) => {
                 let working_directory = Some(directory);

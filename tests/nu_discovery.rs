@@ -123,11 +123,7 @@ mod tests {
             if !oracle.status.success() {
                 return Err(color_eyre::eyre::eyre!("Just oracle failed: {rendered}"));
             }
-            for relative in [
-                "root-env.nu",
-                ".just/module-env.nu",
-                "recipes/source-env.nu",
-            ] {
+            for relative in ["root-env.nu", ".just/module-env.nu"] {
                 let absolute = root.join(relative);
                 let expected = absolute.to_string_lossy();
                 let expected_path = expected.as_ref();
@@ -206,8 +202,8 @@ mod tests {
         );
         assert!(stderr.is_empty(), "{stderr}");
         assert_eq!(stdout.matches("no-curl").count(), 6, "{stdout}");
-        assert!(stdout.contains("line 4:"), "{stdout}");
-        assert!(stdout.contains("line 9:"), "{stdout}");
+        assert!(stdout.contains("recipe `fetch`, line 3:"), "{stdout}");
+        assert!(stdout.contains("recipe `other`, line 2:"), "{stdout}");
         assert!(!stdout.contains("ignored/"), "{stdout}");
     }
 
@@ -279,7 +275,11 @@ mod tests {
         let stdout = String::from_utf8(output.stdout).expect("stdout is UTF-8");
         assert!(!stdout.contains("Error:"), "{stdout}");
         assert_eq!(stdout.matches("no-curl").count(), 1, "{stdout}");
-        assert!(stdout.contains("line 6:"), "{stdout}");
+        assert!(stdout.contains("./justfile\n"), "{stdout}");
+        assert!(
+            stdout.contains("recipe `tasks::fetch`, line 3:"),
+            "{stdout}"
+        );
     }
 
     #[test]
@@ -296,11 +296,11 @@ mod tests {
         let stdout = String::from_utf8(output.stdout).expect("stdout is UTF-8");
         assert!(!stdout.contains("Error:"), "{stdout}");
         assert_eq!(stdout.matches("no-curl").count(), 1, "{stdout}");
-        assert!(stdout.contains("line 4:"), "{stdout}");
+        assert!(stdout.contains("line 3:"), "{stdout}");
     }
 
     #[test]
-    fn renders_transitive_implicit_modules_and_source_directories() {
+    fn silently_skips_unknown_source_paths_in_transitive_modules() {
         let files = [
             ("justfile", "mod tasks\n"),
             ("tasks.just", "import 'nested/fetch.just'\n"),
@@ -310,14 +310,18 @@ mod tests {
             ),
             (
                 "nested/fetch.just",
-                "file := \"scripts\" / 'env.nu'\nfetch:\n    #!/usr/bin/env nu\n    source '{{source_directory()}}/{{file}}'\n    ^curl $endpoint\n",
+                "file := source_directory() / 'scripts/env.nu'\nfetch:\n    #!/usr/bin/env nu\n    source '{{file}}'\n    ^curl $endpoint\n\nlocate:\n    #!/usr/bin/env nu\n    print '{{source_file()}}'\n    ^curl https://example.com\n\nstatic:\n    #!/usr/bin/env nu\n    ^curl https://example.com\n",
             ),
         ];
-        let output = run_fixture(&files).expect("fixture runs");
+        let sources: Vec<_> = files
+            .iter()
+            .map(|(path, source)| (*path, source.as_bytes()))
+            .collect();
+        let (output, log) = run_fixture_details(&sources, None).expect("fixture runs");
         let stdout = String::from_utf8(output.stdout).expect("stdout is UTF-8");
+        assert!(log.is_none(), "{log:?}");
         assert!(!stdout.contains("Error:"), "{stdout}");
         assert_eq!(stdout.matches("no-curl").count(), 1, "{stdout}");
-        assert!(stdout.contains("line 5:"), "{stdout}");
     }
 
     #[test]
@@ -345,14 +349,13 @@ mod tests {
     }
 
     #[test]
-    fn matches_just_root_module_and_source_contexts() {
+    fn matches_just_root_module_and_working_directory_contexts() {
         let files: &[(&str, &[u8])] = &[
             ("justfile", b"mod tasks '.just/tasks.just'\n"),
             (".just/tasks.just", b"set working-directory := '..'\nimport '../recipes/fetch.just'\n"),
             ("root-env.nu", b"let root_url = 'https://root.example.com'\n"),
             (".just/module-env.nu", b"let module_url = 'https://module.example.com'\n"),
-            ("recipes/source-env.nu", b"let source_url = 'https://source.example.com'\n"),
-            ("recipes/fetch.just", b"fetch:\n    #!/usr/bin/env nu\n    source '{{justfile_directory()}}/root-env.nu'\n    source '{{module_directory()}}/module-env.nu'\n    source '{{source_directory()}}/source-env.nu'\n    ^curl $root_url $module_url $source_url\n\ncontext-report:\n    #!/usr/bin/env nu\n    print $env.PWD\n\n[working-directory: 'other']\noverride-report:\n    #!/usr/bin/env nu\n    print $env.PWD\n"),
+            ("recipes/fetch.just", b"fetch:\n    #!/usr/bin/env nu\n    source '{{justfile_directory()}}/root-env.nu'\n    source '{{module_directory()}}/module-env.nu'\n    ^curl $root_url $module_url\n\ncontext-report:\n    #!/usr/bin/env nu\n    print $env.PWD\n\n[working-directory: 'other']\noverride-report:\n    #!/usr/bin/env nu\n    print $env.PWD\n"),
             ("other/env.nu", b"let endpoint = 'https://other.example.com'\n"),
         ];
         let recipe = Some("tasks::fetch");
@@ -376,8 +379,8 @@ mod tests {
         ];
         let (output, log) = run_logged_fixture(&files);
         let stdout = String::from_utf8(output.stdout).expect("stdout is UTF-8");
-        assert!(log.contains("\"file\":\"recipes/fetch.just\""), "{log}");
-        assert!(log.contains("\"recipe\":\"fetch\""), "{log}");
+        assert!(log.contains("\"file\":\"justfile\""), "{log}");
+        assert!(log.contains("\"recipe\":\"tasks::fetch\""), "{log}");
         assert!(!stdout.contains("no-curl"), "{stdout}");
         assert!(output.status.success(), "{stdout}");
     }
@@ -428,11 +431,11 @@ mod tests {
         )];
         let (output, log) = run_logged_fixture(&files);
         let stdout = String::from_utf8(output.stdout).expect("stdout is UTF-8");
-        assert!(log.contains("cyclic Just variable"), "{log}");
         assert!(
-            log.contains("\"category\":\"unsupported-static-analysis\""),
+            log.contains("Just rejected the Justfile at line 1, column"),
             "{log}"
         );
+        assert!(log.contains("\"category\":\"parse-error\""), "{log}");
         assert!(output.status.success(), "{stdout}");
     }
 
@@ -448,7 +451,7 @@ mod tests {
             log.contains("multiline interpolation is not supported"),
             "{log}"
         );
-        assert!(log.contains("line 4"), "{log}");
+        assert!(log.contains("recipe line 2"), "{log}");
         assert!(output.status.success(), "{stdout}");
     }
 
@@ -456,7 +459,7 @@ mod tests {
     fn reports_dynamic_expressions_without_executing_them() {
         let files = [(
             "justfile",
-            "value := `touch SHOULD_NOT_EXIST`\nfetch:\n    #!/usr/bin/env nu\n    ^curl {{value}}\n\nstatic:\n    #!/usr/bin/env nu\n    ^curl https://example.com\n",
+            "value := `touch SHOULD_NOT_EXIST`\nfetch:\n    #!/usr/bin/env nu\n    ^curl {{value}}\n\nruntime:\n    #!/usr/bin/env nu\n    print {{shell('touch SHOULD_NOT_EXIST')}}\n\nstatic:\n    #!/usr/bin/env nu\n    ^curl https://example.com\n",
         )];
         let (output, log) = run_logged_fixture(&files);
         let stdout = String::from_utf8(output.stdout).expect("stdout is UTF-8");
@@ -464,7 +467,8 @@ mod tests {
             log.contains("expression requires runtime or unsupported evaluation"),
             "{log}"
         );
-        assert!(log.contains("line 1"), "{log}");
+        assert!(log.contains("\"recipe\":\"fetch\""), "{log}");
+        assert!(log.contains("\"recipe\":\"runtime\""), "{log}");
         assert!(!stdout.contains("Error:"), "{stdout}");
         assert_eq!(stdout.matches("no-curl").count(), 1, "{stdout}");
         assert!(!output.status.success());
@@ -482,7 +486,7 @@ mod tests {
             log.contains("recipe parameter requires runtime arguments"),
             "{log}"
         );
-        assert!(log.contains("line 4"), "{log}");
+        assert!(log.contains("recipe line 2"), "{log}");
         assert!(log.contains("\"recipe\":\"fetch\""), "{log}");
         assert!(output.status.success(), "{stdout}");
     }
@@ -683,6 +687,15 @@ mod tests {
     }
 
     #[test]
+    fn native_parser_accepts_recipe_braces() {
+        let files: &[(&str, &[u8])] = &[("justfile", b"fetch:\n    #!/usr/bin/env nu\n    ^curl https://example.com\n\nbraces:\n    {\n    }\n")];
+        let (output, log) = run_fixture_details(files, None).expect("fixture runs");
+        let stdout = String::from_utf8(output.stdout).expect("stdout is UTF-8");
+        assert!(log.is_none(), "{log:?}");
+        assert_eq!(stdout.matches("no-curl").count(), 1, "{stdout}");
+    }
+
+    #[test]
     fn reports_invalid_nushell_in_recipes() {
         let files = [("justfile", "fetch:\n    #!/usr/bin/env nu\n    let =\n")];
         let (output, log) = run_logged_fixture(&files);
@@ -691,7 +704,7 @@ mod tests {
         assert!(log.contains("\"file\":\"justfile\""), "{log}");
         assert!(log.contains("\"recipe\":\"fetch\""), "{log}");
         assert!(log.contains("\"category\":\"parse-error\""), "{log}");
-        assert!(log.contains("line 3, column "), "{log}");
+        assert!(log.contains("line 2, column "), "{log}");
         assert!(log.contains("nu::parser::"), "{log}");
         assert!(!log.contains("let ="), "{log}");
         assert_eq!(stdout, "\u{2713} 0 files checked\n");
