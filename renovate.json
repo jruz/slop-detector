@@ -5,7 +5,7 @@
   "customManagers": [
     {
       "customType": "regex",
-      "managerFilePatterns": ["/^scripts/release\\.nu$/"],
+      "managerFilePatterns": ["/^scripts/build\\.nu$/"],
       "matchStrings": [
         "const BUILD_IMAGE = '(?<depName>[^']+):(?<currentValue>\\d+\\.\\d+\\.\\d+)'"
       ],
@@ -80,6 +80,7 @@
     }
   ],
   "rangeStrategy": "pin",
+  "rebaseWhen": "behind-base-branch",
   "minimumReleaseAge": "7 days",
   "semanticCommits": "disabled",
   "commitMessagePrefix": "[deps] {{{depName}}}:",

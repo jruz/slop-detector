@@ -6,8 +6,7 @@ def log-path []: nothing -> string {
         _ => {
             let home = $env.HOME?
             if $home == null or not ($home | str starts-with '/') {
-                log error 'Neither XDG_STATE_HOME nor HOME is an absolute path'
-                exit 1
+                return ''
             }
             $home | path join '.local' 'state'
         }
@@ -19,12 +18,23 @@ def main []: nothing -> string {
     'Usage: just logs <show|clean>'
 }
 
-def "main show" []: nothing -> nothing {
+def "main show" []: nothing -> string {
     let file = log-path
-    ^jq . $file
+    if ($file | is-empty) {
+        log error 'Neither XDG_STATE_HOME nor HOME is an absolute path'
+        exit 1
+    }
+    (open --raw $file
+        | lines
+        | each {|line| $line | from json | to json }
+        | str join (char newline))
 }
 
 def "main clean" []: nothing -> nothing {
     let file = log-path
+    if ($file | is-empty) {
+        log error 'Neither XDG_STATE_HOME nor HOME is an absolute path'
+        exit 1
+    }
     ^rm --force -- $file
 }
