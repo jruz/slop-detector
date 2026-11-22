@@ -1,9 +1,10 @@
 runtime: podman
-processes:
-  questdb:
-    docker:
-      image: "docker.io/questdb/questdb:9.3.4"
-    env:
-      QDB_PG_USER: "${QDB_PG_USER}"
-      QDB_PG_PASSWORD: "${QDB_PG_PASSWORD}"
-      QDB_CAIRO_SQL_COPY_ROOT: "/backup"
+services:
+  web:
+    command: [start]
+    environment:
+      PORT: '${PORT}'
+      PLAYWRIGHT_ARGS: "${PLAYWRIGHT_ARGS}"
+  test:
+    command: [test]
+    environment: [PORT, 'DEBUG=${DEBUG}', 'LOG_LEVEL=info']

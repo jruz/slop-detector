@@ -17,7 +17,7 @@ src/
 ├── output.rs        # Format violations, generate config
 └── langs/
     ├── mod.rs       # Re-exports lang modules
-    ├── compose.rs   # Compose rules (text matching)
+    ├── compose.rs   # Compose rules (serde-saphyr parser)
     ├── css.rs       # CSS rules (lightningcss parser)
     ├── elixir.rs    # Elixir rules (text matching)
     ├── gleam.rs     # Gleam rules (tree-sitter + toml parser)

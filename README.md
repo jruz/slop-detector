@@ -72,7 +72,8 @@ slop-detector --create-config-for-violations
 
 ### Compose
 
-- `no-env-passthrough` - Don't redeclare vars `--env-file` passes them automatically
+- `no-env-passthrough` - Omit redundant declarations such as `PORT: "${PORT}"` or `[PORT]` from `services.<name>.environment`.
+- `no-build-arg-interpolation` - Use bare names like `args: [NODE_VERSION]` instead of interpolating build args.
 - `no-latest-tag` - Pin to an exact version tag
 
 ### CSS

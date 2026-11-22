@@ -1,182 +1,230 @@
+use std::collections::BTreeMap;
 use std::fs;
 
-use crate::files::find_files;
+use crate::files;
 use crate::types::{AppError, CheckResult, Violation};
 
-const EXCLUDES: &[&str] = &[];
 const PATTERNS: &[&str] = &["compose.*.yaml"];
 
+type SpannedValue = serde_saphyr::Spanned<serde_json::Value>;
+
+#[derive(Debug, thiserror::Error)]
+enum Error {
+    #[error(transparent)]
+    Read(#[from] std::io::Error),
+    #[error(transparent)]
+    Parse(#[from] serde_saphyr::Error),
+}
+
+#[derive(serde::Deserialize)]
+struct Compose {
+    services: Option<BTreeMap<String, Service>>,
+}
+
+#[derive(serde::Deserialize)]
+struct Service {
+    environment: Option<SpannedValue>,
+    docker: Option<Docker>,
+}
+
+#[derive(serde::Deserialize)]
+struct Docker {
+    build: Option<Build>,
+    image: Option<serde_saphyr::Spanned<String>>,
+}
+
+#[derive(serde::Deserialize)]
+struct Build {
+    args: Option<SpannedValue>,
+}
+
 struct Rule {
-    check: fn(&str) -> Vec<String>,
-    hint: Option<&'static str>,
+    check: fn(&str, &Service) -> Vec<String>,
+    hint: &'static str,
     name: &'static str,
 }
 
 const RULES: &[Rule] = &[
     Rule {
         check: check_no_env_passthrough,
-        hint: Some("don't redeclare vars --env-file passes them automatically to all processes"),
+        hint: "remove passthrough entries; Compose already loads variables from env files",
         name: "no-env-passthrough",
     },
     Rule {
+        check: check_no_build_arg_interpolation,
+        hint: "use an array of bare argument names, such as args: [NODE_VERSION]",
+        name: "no-build-arg-interpolation",
+    },
+    Rule {
         check: check_no_latest_tag,
-        hint: Some("pin to an exact version tag"),
+        hint: "pin to an exact version tag",
         name: "no-latest-tag",
     },
 ];
 
-fn line_number(source: &str, byte_offset: usize) -> usize {
-    source.get(..byte_offset).map_or(1, |slice| {
-        slice.chars().filter(|ch| *ch == '\n').count() + 1
-    })
+fn is_passthrough(key: &str, value: &str) -> bool {
+    value
+        .strip_prefix("${")
+        .and_then(|reference| reference.strip_suffix('}'))
+        == Some(key)
 }
 
-fn check_no_env_passthrough(source: &str) -> Vec<String> {
-    source
-        .lines()
-        .enumerate()
-        .filter_map(|(idx, line)| {
-            let trimmed = line.trim();
-            let (key, value) = trimmed.split_once(':')?;
-            let key = key.trim();
-            let value = value.trim().trim_matches('"');
-            let expected = format!("${{{key}}}");
-            if value != expected {
-                return None;
-            }
-            if key.ends_with("_ARGS") {
-                return None;
-            }
-            Some(format!("line {}: {key} is a passthrough", idx + 1))
-        })
-        .collect()
-}
-
-fn check_no_latest_tag(source: &str) -> Vec<String> {
-    source
-        .match_indices("image:")
-        .filter_map(|(offset, _)| {
-            let rest = source.get(offset + "image:".len()..)?;
-            let image = rest.lines().next()?.trim().trim_matches('"');
-            if image.is_empty() {
-                return None;
-            }
-            let after_registry = image.rsplit_once('/').map_or(image, |(_, name)| name);
-            let has_pinned_tag = after_registry
-                .split_once(':')
-                .is_some_and(|(_, tag)| tag != "latest");
-            if has_pinned_tag {
-                return None;
-            }
-            let line = line_number(source, offset);
-            Some(format!("line {line}: {image} is not pinned"))
-        })
-        .collect()
-}
-
-struct ParsedCompose {
-    path: String,
-    source: String,
-}
-
-fn find(patterns: &[&str], excludes: &[&str]) -> (Vec<String>, Vec<AppError>) {
-    match find_files(patterns, excludes) {
-        Ok(found) => (found, vec![]),
-        Err(err) => (
-            vec![],
-            vec![AppError::Glob {
-                pattern: patterns.join(", "),
-                message: err.to_string(),
-            }],
-        ),
-    }
-}
-
-fn parse(paths: Vec<String>) -> (Vec<ParsedCompose>, Vec<AppError>) {
-    let mut parsed = Vec::new();
-    let mut errors = Vec::new();
-
-    for path in paths {
-        match fs::read_to_string(&path) {
-            Ok(source) => parsed.push(ParsedCompose { path, source }),
-            Err(err) => {
-                let error = crate::types::read_error(path, &err);
-                errors.push(error);
-            }
-        }
-    }
-
-    (parsed, errors)
-}
-
-fn run_rules(files: &[ParsedCompose], rules: &[Rule]) -> Vec<Violation> {
-    files
-        .iter()
-        .flat_map(|file| {
-            rules.iter().filter_map(|rule| {
-                let errors = (rule.check)(&file.source);
-                if errors.is_empty() {
+fn check_no_env_passthrough(name: &str, service: &Service) -> Vec<String> {
+    let Some(environment) = &service.environment else {
+        return vec![];
+    };
+    let line = environment.referenced.line();
+    match &environment.value {
+        serde_json::Value::Object(entries) => entries
+            .iter()
+            .filter(|(key, value)| value.as_str().is_some_and(|text| is_passthrough(key, text)))
+            .map(|(key, _)| {
+                format!("line {line}: services.{name}.environment.{key} is a passthrough")
+            })
+            .collect(),
+        serde_json::Value::Array(entries) => entries
+            .iter()
+            .enumerate()
+            .filter_map(|(index, entry)| {
+                let text = entry.as_str()?;
+                if let Some((key, value)) = text.split_once('=')
+                    && !is_passthrough(key, value)
+                {
                     return None;
                 }
-                Some(Violation {
-                    errors,
-                    file: file.path.clone(),
-                    hint: rule.hint.map(String::from),
-                    rule: rule.name.to_string(),
-                })
+                Some(format!(
+                    "line {line}: services.{name}.environment[{index}] is a passthrough"
+                ))
+            })
+            .collect(),
+        _ => vec![],
+    }
+}
+
+fn contains_interpolation(value: &serde_json::Value) -> bool {
+    value.as_str().is_some_and(|text| text.contains("${"))
+}
+
+fn check_no_build_arg_interpolation(name: &str, service: &Service) -> Vec<String> {
+    let Some(args) = service
+        .docker
+        .as_ref()
+        .and_then(|docker| docker.build.as_ref())
+        .and_then(|build| build.args.as_ref())
+    else {
+        return vec![];
+    };
+    let interpolated = match &args.value {
+        serde_json::Value::Object(entries) => entries.values().any(contains_interpolation),
+        serde_json::Value::Array(entries) => entries.iter().any(contains_interpolation),
+        scalar => contains_interpolation(scalar),
+    };
+    if !interpolated {
+        return vec![];
+    }
+    let line = args.referenced.line();
+    vec![format!(
+        "line {line}: services.{name}.docker.build.args uses interpolation"
+    )]
+}
+
+fn check_no_latest_tag(_name: &str, service: &Service) -> Vec<String> {
+    let Some(image) = service
+        .docker
+        .as_ref()
+        .and_then(|docker| docker.image.as_ref())
+    else {
+        return vec![];
+    };
+    let value = image.value.as_str();
+    let after_registry = value.rsplit_once('/').map_or(value, |(_, name)| name);
+    let has_pinned_tag = after_registry
+        .split_once(':')
+        .is_some_and(|(_, tag)| tag != "latest");
+    if value.is_empty() || has_pinned_tag {
+        return vec![];
+    }
+    let line = image.referenced.line();
+    vec![format!("line {line}: {value} is not pinned")]
+}
+
+fn parse(path: &str) -> Result<Compose, Error> {
+    let source = fs::read_to_string(path)?;
+    let compose = serde_saphyr::from_str(&source)?;
+    Ok(compose)
+}
+
+fn app_error(file: String, error: Error) -> AppError {
+    match error {
+        Error::Read(error) => crate::types::read_error(file, &error),
+        Error::Parse(error) => {
+            let message = match error.location() {
+                Some(location) => {
+                    let line = location.line();
+                    let column = location.column();
+                    format!("invalid Compose YAML at line {line}, column {column}")
+                }
+                None => String::from("invalid Compose YAML"),
+            };
+            AppError::Parse { file, message }
+        }
+    }
+}
+
+fn run_rules(path: &str, compose: &Compose) -> Vec<Violation> {
+    let Some(services) = &compose.services else {
+        return vec![];
+    };
+    RULES
+        .iter()
+        .filter_map(|rule| {
+            let errors: Vec<String> = services
+                .iter()
+                .flat_map(|(name, service)| (rule.check)(name, service))
+                .collect();
+            if errors.is_empty() {
+                return None;
+            }
+            let hint = rule.hint.to_string();
+            Some(Violation {
+                errors,
+                file: path.to_string(),
+                hint: Some(hint),
+                rule: rule.name.to_string(),
             })
         })
         .collect()
 }
 
 pub fn check() -> CheckResult {
-    let (paths, mut errors) = find(PATTERNS, EXCLUDES);
-    let (parsed, read_errors) = parse(paths);
-    errors.extend(read_errors);
-    let violations = run_rules(&parsed, RULES);
-
-    CheckResult {
+    let mut result = CheckResult {
         skipped: Vec::new(),
-        errors,
-        file_count: parsed.len(),
-        violations,
+        errors: vec![],
+        file_count: 0,
+        violations: vec![],
+    };
+    let paths = match files::find_files(PATTERNS, &[]) {
+        Ok(paths) => paths,
+        Err(error) => {
+            result.errors.push(AppError::Glob {
+                pattern: PATTERNS.join(", "),
+                message: error.to_string(),
+            });
+            return result;
+        }
+    };
+    for path in paths {
+        match parse(&path) {
+            Ok(compose) => {
+                result.file_count += 1;
+                let violations = run_rules(&path, &compose);
+                result.violations.extend(violations);
+            }
+            Err(error) => {
+                let error = app_error(path, error);
+                result.errors.push(error);
+            }
+        }
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn read_fixture(name: &str) -> String {
-        let path = format!("tests/fixtures/compose/{name}.yaml");
-        fs::read_to_string(&path).expect("fixture should exist")
-    }
-
-    #[test]
-    fn no_env_passthrough_detects_violation() {
-        let source = read_fixture("no-env-passthrough");
-        let errors = check_no_env_passthrough(&source);
-        assert_eq!(errors.len(), 2);
-    }
-
-    #[test]
-    fn no_env_passthrough_allows_valid() {
-        let source = read_fixture("valid-no-env-passthrough");
-        let errors = check_no_env_passthrough(&source);
-        assert_eq!(errors, Vec::<String>::new());
-    }
-
-    #[test]
-    fn no_latest_tag_detects_violation() {
-        let source = read_fixture("no-latest-tag");
-        let errors = check_no_latest_tag(&source);
-        assert_eq!(errors.len(), 2);
-    }
-
-    #[test]
-    fn no_latest_tag_allows_valid() {
-        let source = read_fixture("valid-no-latest-tag");
-        let errors = check_no_latest_tag(&source);
-        assert_eq!(errors, Vec::<String>::new());
-    }
+    result
 }

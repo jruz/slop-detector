@@ -1,10 +1,14 @@
-runtime: podman
-processes:
-  questdb:
-    docker:
-      image: "docker.io/questdb/questdb:9.3.4"
-    env:
-      QDB_CAIRO_SQL_COPY_ROOT: "/backup"
-      QDB_PG_NET_BIND_TO: "0.0.0.0:${QUESTDB_PG_PORT}"
-      APP_DOMAIN: server
-      PLAYWRIGHT_ARGS: "${PLAYWRIGHT_ARGS}"
+env_file: .env.dev
+services:
+  web:
+    command: [start, "...${PLAYWRIGHT_ARGS}"]
+    environment:
+      LOG_LEVEL: info
+      APP_ORIGIN: "http://localhost:${PORT}"
+  test:
+    command: [test]
+    environment: [LOG_LEVEL=info]
+  worker:
+    command: |
+      echo 'PORT: "${PORT}"'
+      echo 'image: not-a-docker-image'

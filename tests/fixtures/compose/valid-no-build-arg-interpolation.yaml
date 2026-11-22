@@ -1,0 +1,15 @@
+services:
+  web:
+    docker:
+      build:
+        context: "${BUILD_CONTEXT}"
+        args: [NODE_VERSION, PNPM_VERSION, MODE=dev]
+      run:
+        publish: ["${PORT}:3000"]
+  cli:
+    docker:
+      build:
+        context: .
+        args:
+          MODE: development
+          PARALLELISM: 4

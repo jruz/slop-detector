@@ -1,0 +1,17 @@
+services:
+  map:
+    docker:
+      build:
+        context: .
+        args: {NODE_VERSION: '${NODE_VERSION}'}
+  list:
+    docker:
+      build:
+        context: .
+        args:
+          - 'BASE=node:${NODE_VERSION}'
+  scalar:
+    docker:
+      build:
+        context: .
+        args: 'BASE=node:${NODE_VERSION}'

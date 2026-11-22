@@ -1,5 +1,5 @@
 runtime: podman
-processes:
+services:
   postgres:
     docker:
       image: "docker.io/postgres:latest"
