@@ -2,7 +2,8 @@ use std::fmt::Write as _;
 use std::fs;
 
 use crate::langs::{
-    compose, css, elixir, gleam, js, just, nix, nomad, nu, playwright, pnpm, rust, swift, tofu,
+    compose, css, elixir, gleam, js, just, markdown, nix, nomad, nu, playwright, pnpm, rust, swift,
+    tofu,
 };
 use crate::utils::output::Output;
 use crate::{config, diagnostics, output, types};
@@ -26,6 +27,7 @@ pub enum Command {
     Gleam,
     Js,
     Just,
+    Markdown,
     Nix,
     Nomad,
     Nu,
@@ -44,6 +46,7 @@ enum SingleCommand {
     Gleam,
     Js,
     Just,
+    Markdown,
     Nix,
     Nomad,
     Nu,
@@ -61,6 +64,7 @@ const ALL_COMMANDS: &[SingleCommand] = &[
     SingleCommand::Gleam,
     SingleCommand::Js,
     SingleCommand::Just,
+    SingleCommand::Markdown,
     SingleCommand::Nix,
     SingleCommand::Nomad,
     SingleCommand::Nu,
@@ -79,6 +83,7 @@ fn run_check(cmd: SingleCommand) -> types::CheckResult {
         SingleCommand::Gleam => gleam::check(),
         SingleCommand::Js => js::check(),
         SingleCommand::Just => just::check(),
+        SingleCommand::Markdown => markdown::check(),
         SingleCommand::Nix => nix::check(),
         SingleCommand::Nomad => nomad::check(),
         SingleCommand::Nu => nu::check(),
@@ -155,6 +160,7 @@ pub fn run(command: Command, create_config: bool) -> Result<Output, Error> {
         Command::Gleam => &[SingleCommand::Gleam],
         Command::Js => &[SingleCommand::Js],
         Command::Just => &[SingleCommand::Just],
+        Command::Markdown => &[SingleCommand::Markdown],
         Command::Nix => &[SingleCommand::Nix],
         Command::Nomad => &[SingleCommand::Nomad],
         Command::Nu => &[SingleCommand::Nu],

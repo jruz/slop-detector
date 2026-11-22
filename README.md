@@ -12,6 +12,7 @@ Supported languages:
 - Gleam
 - JS/TS
 - Just
+- Markdown
 - Nix
 - Nomad
 - Nushell
@@ -37,6 +38,7 @@ slop-detector elixir
 slop-detector gleam
 slop-detector js
 slop-detector just
+slop-detector markdown
 slop-detector nix
 slop-detector nomad
 slop-detector nu
@@ -122,14 +124,27 @@ Checks `justfile`, `*.just`, and `*.justfile` recursively, including dot-prefixe
 - `no-bash-shebang` - Use nushell instead of bash/sh shebangs
 - `no-bunx` - Use `bun run` instead of `bunx`
 - `no-external-without-caret` - Use `^command` to mark external commands in nu recipes
-- `no-long-lines` - Max 80 chars per line; break with `\` (bash) or `(\n` + indent (nu)
+- `no-long-lines` - Wrap lines at 80 characters with `\` in Bash or an indented group in Nushell
 - `no-lowercase-args` - Use UPPERCASE for recipe arguments
-- `no-multi-flags` - Put valued flags (`--flag=X`) on their own line; max 2 boolean flags per line
+- `no-multi-flags` - Put valued flags on their own line and use at most two boolean flags per line
 - `no-recipe-deps` - Call dependencies explicitly with `just <recipe>` in the body
+
+### Markdown
+
+The default scan checks `.md` files. `slop-detector markdown` runs only these checks.
+
+- `no-list-semicolon` - Split an item instead of using a semicolon in its prose
+- `one-sentence-per-list-item` - Give each sentence its own item
+- `just-recipe-first` - Start the item with its inline Just command
+- `max-list-item-words` - Keep each item to 25 prose words
+- `max-paragraph-length` - Keep standalone paragraphs to three sentences and 60 prose words
+- `no-middle-dot` - Remove U+00B7 anywhere in the source
+
+Punctuation and length checks ignore code and link destinations. Item length excludes nested items. Line wrapping does not affect the limits.
 
 ### Nix
 
-- `no-unstable-nixpkgs` - Pin nixpkgs to a release branch like nixos-25.11; unstable is fine as a separate input
+- `no-unstable-nixpkgs` - Pin the primary nixpkgs input to a release branch like nixos-25.11
 - `no-manual-for-all-systems` - Use flake-utils instead of manually defining forAllSystems with genAttrs
 
 ### Nomad
@@ -137,21 +152,23 @@ Checks `justfile`, `*.just`, and `*.justfile` recursively, including dot-prefixe
 - `env-var-mismatch` - Match environment keys to their variable names
 - `env-var-naming` - Use UPPER_SNAKE_CASE variable references in environment blocks
 - `no-hardcoded-env` - Use variable references instead of literal environment values
-- `pinned-image-versions` - Require `x.x.x` or `vx.x.x` image tags with optional suffixes; variable-based images are exempt
+- `pinned-image-versions` - Require `x.x.x` or `vx.x.x` for literal image tags with optional suffixes
 
 ### Nushell
 
-Checks `.nu` files, scripts with a `nu` shebang, and Just recipes with a `nu` shebang. Recipe analysis requires `just` on `PATH` and never runs recipes or evaluates runtime expressions. Findings identify the root Justfile and module-qualified recipe name. Line numbers are relative to the recipe body. Recipes that require `source_directory()` or `source_file()` are skipped when their defining file is unknown.
+Checks `.nu` files, scripts with a `nu` shebang, and Just recipes with a `nu` shebang. Recipe analysis requires `just` on `PATH` and never runs recipes or evaluates runtime expressions.
+
+Findings identify the root Justfile and module-qualified recipe name. Line numbers are relative to the recipe body. Recipes that require `source_directory()` or `source_file()` are skipped when their defining file is unknown.
 
 - `no-catch-exit` - Don't catch an error just to print it and `exit` or swallow it
 - `no-complete-rethrow` - Reject captured exit-status rethrows without prior handling of expected nonzero statuses
-- `no-config-file` - Don't pass `--no-config-file` to `nu`; non-interactive Nushell skips startup configuration by default
+- `no-config-file` - Omit `--no-config-file` from non-interactive `nu` calls
 - `no-curl` - Use Nushell's built-in `http` commands instead of `curl`
-- `no-error-make` - Don't use `error make`; use `log error` with an actionable message, followed by `exit 1`
-- `no-external-in-each` - Don't run externals inside `each`, `par-each` or `items`, directly or via same-file functions; use `for`
-- `no-ignore-errors` - Don't use `do --ignore-errors`; it swallows failures
-- `no-print-stderr` - Don't use `print --stderr`; use `log error`, `log warning` or `log info`; allowed in `log.nu` and `sandbox.nu`
-- `no-reduce` - Don't use `reduce`; use a `for` loop with a `mut` variable
+- `no-error-make` - Use `log error` with an actionable message, followed by `exit 1`
+- `no-external-in-each` - Run external commands in `for` instead of `each`, `par-each`, or `items`
+- `no-ignore-errors` - Handle failures instead of using `do --ignore-errors`
+- `no-print-stderr` - Use `log error`, `log warning`, or `log info` outside `log.nu` and `sandbox.nu`
+- `no-reduce` - Use a `for` loop with a `mut` variable instead of `reduce`
 
 ### pnpm
 
@@ -177,7 +194,7 @@ Checks `pnpm-workspace.yaml` files recursively.
 - `no-drop-result` - Handle Result instead of dropping
 - `no-direct-env-access` - Access env only through build.rs, config.rs, or env.rs
 - `no-expect-attr` - Refactor instead of suppressing lints
-- `no-expect-outside-tests` - Use ? or match, expect only in tests
+- `no-expect-outside-tests` - Use `?` or `match` instead of `.expect()` in production code
 - `no-if-let-ok-without-else` - Add else to handle error case
 - `no-ignore-test` - Don't ignore tests, fix the underlying issue
 - `no-impl` - Use free functions
@@ -189,7 +206,7 @@ Checks `pnpm-workspace.yaml` files recursively.
 - `no-map-or-else` - Use match or .ok_or_else() instead
 - `no-mem-forget` - Do not leak resources
 - `no-nested-call-args` - Bind inner call results to locals before passing them
-- `no-ok-and-propagate` - Use ? on Result directly, not .ok()?
+- `no-ok-and-propagate` - Apply `?` directly to `Result` instead of using `.ok()?`
 - `no-ok-method` - Handle error explicitly, don't discard with .ok()
 - `no-postgres-query-outside-models` - Keep tokio-postgres / deadpool-postgres query calls (`simple_query`, `query`, `query_one`, `query_opt`, `query_raw`) inside `models/`
 - `no-print-outside-main` - Keep print statements in main()
@@ -229,7 +246,7 @@ Checks `pnpm-workspace.yaml` files recursively.
 
 ## AI disclaimer
 
-This project was built with AI assistance (Claude Code, Codex, GLM). These tools assist under my direction; this project is not vibe coded. All code follows my own strict quality standards, enforced through hooks (including this linter), skills, and my manual review. The architecture and design are my own.
+This project was built with AI assistance (Claude Code, Codex, GLM). I designed the architecture and enforce my coding standards through hooks, skills, and manual review.
 
 ## License
 

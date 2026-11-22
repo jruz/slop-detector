@@ -1,6 +1,6 @@
 # Slop Detector
 
-Linter for detecting AI generated slop in Compose, CSS, Elixir, Gleam, JS/TS, Just, Nix, Playwright, Rust, Swift, and OpenTofu code.
+Linter for detecting AI generated slop in Compose, CSS, Elixir, Gleam, JS/TS, Just, Markdown, Nix, Playwright, Rust, Swift, and OpenTofu code.
 
 ## Environment
 
@@ -23,6 +23,7 @@ src/
     ├── gleam.rs     # Gleam rules (tree-sitter + toml parser)
     ├── js.rs        # JS/TS rules (oxc parser)
     ├── just.rs      # Just rules (tree-sitter parser)
+    ├── markdown.rs  # Markdown rules (markdown parser)
     ├── nix.rs       # Nix rules (rnix parser)
     ├── nu.rs        # Nushell rules (nu-parser)
     ├── rust.rs      # Rust rules (ra_ap_syntax parser)
@@ -63,8 +64,8 @@ Rules:
 
 ## Error Log
 
-- Inspect the log with `just logs show`.
-- Remove the log with `just logs clean`.
+- `just logs show` - Inspect the log.
+- `just logs clean` - Remove the log.
 - Keep operational errors visible on the CLI.
 - Keep lint findings and expected skips out of the log.
 - Log only selected error metadata.

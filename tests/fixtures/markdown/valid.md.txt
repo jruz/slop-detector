@@ -1,0 +1,18 @@
+- `just stalwart::config-plan` compare declared settings with live settings.
+- [ ] `just check` verify the workspace.
+- Check `printf 'a;b. c'` and [the docs](https://example.com/a;b).
+- See Dr. Smith for e.g. version 1.2 in AGENTS.md.
+- one two three four five six seven eight nine ten eleven twelve thirteen
+  fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one
+  twenty-two twenty-three twenty-four twenty-five `some unrelated code`.
+  - Check the child item.
+
+1. Check the ordered item.
+2. `just lint` check the docs.
+
+First sentence. Second sentence.
+Third sentence.
+
+```text
+- Ignore; punctuation. And `just fake` here.
+```

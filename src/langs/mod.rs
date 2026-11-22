@@ -5,6 +5,7 @@ pub mod gleam;
 pub mod js;
 pub mod just;
 mod just_render;
+pub mod markdown;
 pub mod nix;
 pub mod nomad;
 pub mod nu;
