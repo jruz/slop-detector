@@ -44,11 +44,18 @@ struct PackageJsonRule {
     name: &'static str,
 }
 
-const PACKAGE_JSON_RULES: &[PackageJsonRule] = &[PackageJsonRule {
-    check: check_exact_versions,
-    hint: None,
-    name: "exact-versions",
-}];
+const PACKAGE_JSON_RULES: &[PackageJsonRule] = &[
+    PackageJsonRule {
+        check: check_exact_versions,
+        hint: None,
+        name: "exact-versions",
+    },
+    PackageJsonRule {
+        check: check_check_only_scripts,
+        hint: Some("Move non-check commands to a Just recipe"),
+        name: "check-only-scripts",
+    },
+];
 
 struct ParsedPackageJson {
     path: String,
@@ -80,6 +87,18 @@ fn check_exact_versions(pkg: &serde_json::Value) -> Vec<String> {
     }
 
     errors
+}
+
+fn check_check_only_scripts(pkg: &serde_json::Value) -> Vec<String> {
+    let Some(scripts) = pkg.get("scripts").and_then(serde_json::Value::as_object) else {
+        return vec![];
+    };
+
+    scripts
+        .keys()
+        .filter(|name| !name.ends_with("-check"))
+        .map(|name| format!("scripts.{name}: script name must end in -check"))
+        .collect()
 }
 
 fn find(patterns: &[&str], excludes: &[&str]) -> (Vec<String>, Vec<AppError>) {

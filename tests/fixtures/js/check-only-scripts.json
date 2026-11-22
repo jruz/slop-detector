@@ -1,0 +1,7 @@
+{
+  "scripts": {
+    "build": "next build --check",
+    "lint-check-extra": "oxlint",
+    "tsc-check": "tsc"
+  }
+}

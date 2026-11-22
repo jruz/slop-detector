@@ -104,6 +104,7 @@ slop-detector --create-config-for-violations
 
 ### JS/TS
 
+- `check-only-scripts` - Require script names in `package.json` to end in `-check`
 - `exact-versions` - Pin dependency versions in package.json
 - `no-array-as-const` - Declare the type instead of using `[...] as const`
 - `no-console` - Use log.ts, tracing.ts or output.ts

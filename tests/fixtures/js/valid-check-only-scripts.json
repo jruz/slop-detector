@@ -1,0 +1,7 @@
+{
+  "scripts": {
+    "knip-production-check": "knip --production",
+    "oxfmt-check": "oxfmt --check",
+    "tsc-check": "tsc"
+  }
+}
