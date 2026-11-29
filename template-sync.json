@@ -1,5 +1,5 @@
 {
   "review": ["Dockerfile.rust", "renovate.json"],
-  "revision": "09c041663fe839034dfed31ad5b20f00c4f32ae9",
+  "revision": "1992631b4c9efd561001731b2a35567a02828028",
   "template": "jruz/template-rs"
 }
