@@ -171,6 +171,8 @@ Findings identify the root Justfile and module-qualified recipe name. Line numbe
 - `no-ignore-errors` - Handle failures instead of using `do --ignore-errors`
 - `no-print-stderr` - Use `log error`, `log warning`, or `log info` outside `log.nu` and `sandbox.nu`
 - `no-reduce` - Use a `for` loop with a `mut` variable instead of `reduce`
+- `no-test-main` - Let the test runner discover tests instead of defining `main` in `.test.nu` files
+- `no-undiscovered-tests` - Define a top-level test function starting with `test-` in each `.test.nu` file
 
 ### pnpm
 

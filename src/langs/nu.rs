@@ -37,6 +37,16 @@ struct Rule {
 
 const RULES: &[Rule] = &[
     Rule {
+        check: check_no_test_main,
+        hint: Some("remove `main`; the test runner discovers and runs `test-` functions"),
+        name: "no-test-main",
+    },
+    Rule {
+        check: check_test_has_discoverable_test,
+        hint: Some("define a top-level test function starting with `test-`"),
+        name: "no-undiscovered-tests",
+    },
+    Rule {
         check: check_no_catch_exit,
         hint: Some(
             "remove the `try`; an uncaught error already halts with a non-zero exit \
@@ -156,6 +166,91 @@ fn try_swallows(working_set: &StateWorkingSet<'_>, call: &Call) -> bool {
     call.positional_iter()
         .nth(1)
         .is_none_or(|catch| catch_swallows(working_set, catch))
+}
+
+fn discoverable_test(analysis: &Analysis<'_>, expr: &Expression) -> bool {
+    let expr = match &expr.expr {
+        Expr::AttributeBlock(attributes) => attributes.item.as_ref(),
+        _ => expr,
+    };
+    let Expr::Call(call) = &expr.expr else {
+        return false;
+    };
+    if !matches!(
+        analysis.working_set.get_decl(call.decl_id).name(),
+        "def" | "export def"
+    ) {
+        return false;
+    }
+    let offset = call.head.start.saturating_sub(analysis.base);
+    let Some(prefix) = analysis.source.get(..offset) else {
+        return false;
+    };
+    if !prefix.is_empty() && !prefix.ends_with('\n') {
+        return false;
+    }
+    let Some(rest) = analysis.source.get(offset..) else {
+        return false;
+    };
+    let Some(name) = rest
+        .strip_prefix("def ")
+        .or_else(|| rest.strip_prefix("export def "))
+    else {
+        return false;
+    };
+    let Some(suffix) = name
+        .strip_prefix("test-")
+        .or_else(|| name.strip_prefix("test_"))
+    else {
+        return false;
+    };
+    suffix
+        .chars()
+        .next()
+        .is_some_and(|ch| ch.is_alphanumeric() || ch == '_' || ch == '-')
+}
+
+fn check_no_test_main(analysis: &Analysis<'_>) -> Vec<String> {
+    analysis
+        .block
+        .pipelines
+        .iter()
+        .flat_map(|pipeline| &pipeline.elements)
+        .filter_map(|element| {
+            let expr = match &element.expr.expr {
+                Expr::AttributeBlock(attributes) => attributes.item.as_ref(),
+                _ => &element.expr,
+            };
+            let Expr::Call(call) = &expr.expr else {
+                return None;
+            };
+            if !matches!(
+                analysis.working_set.get_decl(call.decl_id).name(),
+                "def" | "export def"
+            ) {
+                return None;
+            }
+            let name = call.positional_iter().next()?;
+            if !matches!(&name.expr, Expr::String(name) if name == "main") {
+                return None;
+            }
+            let line = line_of(analysis, call.head);
+            Some(format!("line {line}: test file defines `main`"))
+        })
+        .collect()
+}
+
+fn check_test_has_discoverable_test(analysis: &Analysis<'_>) -> Vec<String> {
+    let found = analysis.block.pipelines.iter().any(|pipeline| {
+        pipeline
+            .elements
+            .iter()
+            .any(|element| discoverable_test(analysis, &element.expr))
+    });
+    if found {
+        return vec![];
+    }
+    vec!["line 1: test file has no discoverable test".to_string()]
 }
 
 fn check_no_catch_exit(analysis: &Analysis<'_>) -> Vec<String> {
@@ -650,6 +745,10 @@ fn violations_of(path: &str, analysis: &Analysis<'_>) -> Vec<Violation> {
     RULES
         .iter()
         .filter(|rule| !is_exempt(rule, path))
+        .filter(|rule| {
+            !matches!(rule.name, "no-undiscovered-tests" | "no-test-main")
+                || path.ends_with(".test.nu")
+        })
         .filter_map(|rule| {
             let errors = (rule.check)(analysis);
             if errors.is_empty() {

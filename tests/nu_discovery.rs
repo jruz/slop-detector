@@ -164,6 +164,76 @@ mod tests {
     }
 
     #[test]
+    fn reports_nushell_test_files_without_discoverable_tests() {
+        let files = [
+            ("missing.test.nu", "def main [] { print 'test' }\n"),
+            ("helper.test.nu", "def helper [] { print 'ready' }\n"),
+            ("string.test.nu", "let example = 'def test-fake [] {}'\n"),
+            (
+                "nested.test.nu",
+                "def helper [] {\n  def test-nested [] {}\n}\n",
+            ),
+            ("indented.test.nu", " def test-indented [] {}\n"),
+            ("normal.nu", "def helper [] { print 'ready' }\n"),
+        ];
+        let output = run_fixture(&files).expect("fixture runs");
+        let stdout = String::from_utf8(output.stdout).expect("stdout is UTF-8");
+        assert!(!output.status.success(), "{stdout}");
+        assert_eq!(
+            stdout.matches("no-undiscovered-tests").count(),
+            5,
+            "{stdout}"
+        );
+        assert!(stdout.contains("missing.test.nu"), "{stdout}");
+        assert!(stdout.contains("helper.test.nu"), "{stdout}");
+        assert!(stdout.contains("string.test.nu"), "{stdout}");
+        assert!(!stdout.contains("normal.nu"), "{stdout}");
+    }
+
+    #[test]
+    fn allows_discoverable_nushell_tests_and_helpers() {
+        let files = [
+            (
+                "hyphen.test.nu",
+                "def helper [] {}\ndef test-example [] { helper }\n",
+            ),
+            ("underscore.test.nu", "export def test_example [] {}\n"),
+        ];
+        let output = run_fixture(&files).expect("fixture runs");
+        let stdout = String::from_utf8(output.stdout).expect("stdout is UTF-8");
+        assert!(output.status.success(), "{stdout}");
+        assert!(!stdout.contains("no-undiscovered-tests"), "{stdout}");
+    }
+
+    #[test]
+    fn rejects_main_in_nushell_test_files() {
+        let files = [
+            ("main.test.nu", "def main [] {}\n"),
+            ("exported.test.nu", "export def main [] {}\n"),
+            ("quoted.test.nu", "def 'main' [] {}\n"),
+        ];
+        let output = run_fixture(&files).expect("fixture runs");
+        let stdout = String::from_utf8(output.stdout).expect("stdout is UTF-8");
+        assert!(!output.status.success(), "{stdout}");
+        assert_eq!(stdout.matches("no-test-main").count(), 3, "{stdout}");
+    }
+
+    #[test]
+    fn allows_main_in_scripts_and_helpers_in_test_files() {
+        let files = [
+            ("script.nu", "def main [] {}\n"),
+            (
+                "valid.test.nu",
+                "def helper [] {\n  def main [] {}\n}\ndef test-valid [] {}\nlet text = 'def main [] {}'\n",
+            ),
+        ];
+        let output = run_fixture(&files).expect("fixture runs");
+        let stdout = String::from_utf8(output.stdout).expect("stdout is UTF-8");
+        assert!(output.status.success(), "{stdout}");
+        assert!(!stdout.contains("no-test-main"), "{stdout}");
+    }
+
+    #[test]
     fn detects_curl_in_scripts_and_just_recipes() {
         let files = [
             (".gitignore", "ignored/\n"),
