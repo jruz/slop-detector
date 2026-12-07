@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "platforms": {
+    "x86_64-linux": {
+      "asset": "slop-detector-unknown-linux-musl-x86_64",
+      "hash": "sha256-q0ro8s/suREIf8GeHSmiGW4AynpNLIYWNIIL1PK8oC8="
+    },
+    "aarch64-linux": {
+      "asset": "slop-detector-unknown-linux-musl-aarch64",
+      "hash": "sha256-p3Na1/yoypDtZKfWiEKDFUgTDPPEUFcC5X5k+vQ+juU="
+    },
+    "x86_64-darwin": {
+      "asset": "slop-detector-apple-darwin-x86_64",
+      "hash": "sha256-Wk/N00M8vmwUJkDZchV8HEwS8QgBeQ4QyKdk+8jeQyQ="
+    },
+    "aarch64-darwin": {
+      "asset": "slop-detector-apple-darwin-aarch64",
+      "hash": "sha256-2eKMahRzRYYJ0e1adOWLD4sLdYvhW1B/UfcKZqJLy6w="
+    }
+  }
+}
