@@ -101,6 +101,9 @@ rest_pattern_accessible_field = "allow"
 print_stderr = "allow"
 tests_outside_test_module = "allow"
 
+[patch.crates-io]
+libproc = { git = "https://github.com/andrewdavidmackenzie/libproc-rs", rev = "9e079f3308182bb3a47fe509571d38fb4fd380f3" }
+
 [profile.release]
 codegen-units = 1
 lto = true

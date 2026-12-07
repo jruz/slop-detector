@@ -70,7 +70,10 @@
           pname = projectName;
           inherit (cargoToml.package) version;
           src = ./.;
-          cargoLock.lockFile = ./Cargo.lock;
+          cargoLock = {
+            lockFile = ./Cargo.lock;
+            outputHashes."libproc-0.14.11" = "sha256-B4mZIbjn1FOsTJXqyv3DRXAE3FFwT/4Gl+GDP4r9+9M=";
+          };
           postInstall = ''
             install -Dm644 ${./LICENSE} "$out/share/licenses/${projectName}/LICENSE"
           '';
