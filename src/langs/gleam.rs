@@ -79,6 +79,16 @@ const GLEAM_RULES: &[GleamRule] = &[
         name: "no-nested-result",
     },
     GleamRule {
+        check: check_no_unqualified_type_imports,
+        hint: Some("import the module and qualify its types"),
+        name: "no-unqualified-type-imports",
+    },
+    GleamRule {
+        check: check_no_unqualified_value_imports,
+        hint: Some("import the module and qualify its values and constructors"),
+        name: "no-unqualified-value-imports",
+    },
+    GleamRule {
         check: check_no_unwrap,
         hint: Some("use pattern matching or let assert instead"),
         name: "no-unwrap",
@@ -101,6 +111,66 @@ fn create_parser() -> Result<Parser, tree_sitter::LanguageError> {
     let language = tree_sitter_gleam::LANGUAGE.into();
     parser.set_language(&language)?;
     Ok(parser)
+}
+
+fn check_unqualified_imports(source: &str, tree: &Tree, types: bool) -> Vec<String> {
+    let mut errors = Vec::new();
+    let root = tree.root_node();
+    let mut walker = root.walk();
+    for import in root
+        .named_children(&mut walker)
+        .filter(|node| node.kind() == "import")
+    {
+        let Some(module) = import.child_by_field_name("module") else {
+            continue;
+        };
+        let mut module_walker = module.walk();
+        // Module names are hidden tokens in the grammar; the first child marks
+        // the end of the first component (a slash or an intervening comment).
+        let is_gleam = module.child(0).is_some_and(|next| {
+            source
+                .get(module.start_byte()..next.start_byte())
+                .is_some_and(|component| component.trim() == "gleam")
+        });
+        if is_gleam
+            && module
+                .children(&mut module_walker)
+                .any(|child| child.kind() == "/")
+        {
+            continue;
+        }
+        let Some(imports) = import.child_by_field_name("imports") else {
+            continue;
+        };
+        let mut imports_walker = imports.walk();
+        for item in imports
+            .named_children(&mut imports_walker)
+            .filter(|node| node.kind() == "unqualified_import")
+        {
+            let mut item_walker = item.walk();
+            let is_type = item
+                .children(&mut item_walker)
+                .any(|child| child.kind() == "type");
+            if is_type == types {
+                let line = item.start_position().row + 1;
+                let kind = if types {
+                    "type"
+                } else {
+                    "value or constructor"
+                };
+                errors.push(format!("line {line}: unqualified {kind} import"));
+            }
+        }
+    }
+    errors
+}
+
+fn check_no_unqualified_type_imports(source: &str, tree: &Tree) -> Vec<String> {
+    check_unqualified_imports(source, tree, true)
+}
+
+fn check_no_unqualified_value_imports(source: &str, tree: &Tree) -> Vec<String> {
+    check_unqualified_imports(source, tree, false)
 }
 
 fn get_constructor_name<'tree>(
@@ -1111,6 +1181,52 @@ mod tests {
         let mut parser = create_parser().expect("parser should load");
         let tree = parser.parse(&source, None).expect("should parse");
         (source, tree)
+    }
+
+    #[test]
+    fn no_unqualified_type_imports_detects_violation() {
+        let (source, tree) = parse_fixture("no-unqualified-type-imports.gleam");
+        assert!(!tree.root_node().has_error());
+        let errors = check_no_unqualified_type_imports(&source, &tree);
+        assert_eq!(errors.len(), 4);
+        assert!(
+            errors
+                .last()
+                .is_some_and(|error| error.starts_with("line 4:"))
+        );
+    }
+
+    #[test]
+    fn no_unqualified_type_imports_allows_valid() {
+        let (source, tree) = parse_fixture("valid-no-unqualified-type-imports.gleam");
+        assert!(!tree.root_node().has_error());
+        assert_eq!(
+            check_no_unqualified_type_imports(&source, &tree),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn no_unqualified_value_imports_detects_violation() {
+        let (source, tree) = parse_fixture("no-unqualified-value-imports.gleam");
+        assert!(!tree.root_node().has_error());
+        let errors = check_no_unqualified_value_imports(&source, &tree);
+        assert_eq!(errors.len(), 6);
+        assert!(
+            errors
+                .last()
+                .is_some_and(|error| error.starts_with("line 5:"))
+        );
+    }
+
+    #[test]
+    fn no_unqualified_value_imports_allows_valid() {
+        let (source, tree) = parse_fixture("valid-no-unqualified-value-imports.gleam");
+        assert!(!tree.root_node().has_error());
+        assert_eq!(
+            check_no_unqualified_value_imports(&source, &tree),
+            Vec::<String>::new()
+        );
     }
 
     #[test]

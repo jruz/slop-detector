@@ -100,6 +100,8 @@ slop-detector --create-config-for-violations
 - `no-nested-if` - Use multi-pattern case or bool.guard to flatten
 - `no-nested-option` - Use `use value <- option.then(expr)` to flatten
 - `no-nested-result` - Use `use value <- result.try(expr)` to flatten
+- `no-unqualified-type-imports` - Qualify types imported from modules outside `gleam/`
+- `no-unqualified-value-imports` - Qualify values and constructors imported from modules outside `gleam/`
 - `no-unwrap` - Use pattern matching or let assert instead
 
 ### JS/TS

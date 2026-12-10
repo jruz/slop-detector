@@ -121,6 +121,58 @@ mod tests {
     }
 
     #[test]
+    fn gleam_multiline_import_diagnostics_stay_on_one_line() {
+        let source = "import app // path comment\n / model.{type User, make}\n";
+        let output = run(&["gleam"], &[("example.gleam", source)]).expect("CLI runs");
+        let stdout = String::from_utf8(output.stdout).expect("stdout is UTF-8");
+        let violation_exit_code: i32 = 1;
+        assert_eq!(output.status.code(), Some(violation_exit_code));
+        assert!(
+            stdout.contains("line 2: unqualified type import\n"),
+            "{stdout}"
+        );
+        assert!(
+            stdout.contains("line 2: unqualified value or constructor import\n"),
+            "{stdout}"
+        );
+        assert!(!stdout.contains("path comment"), "{stdout}");
+    }
+
+    #[test]
+    fn gleam_aliased_import_rules_can_be_ignored_independently() {
+        let source = "import app/model.{type User as Person, make as create}\n";
+        let type_rule = "no-unqualified-type-imports";
+        let value_rule = "no-unqualified-value-imports";
+        for (config, expect_type, expect_value) in [
+            ("", true, true),
+            (
+                "[ignore]\nrules = [\"no-unqualified-type-imports\"]\n",
+                false,
+                true,
+            ),
+            (
+                "[ignore]\nrules = [\"no-unqualified-value-imports\"]\n",
+                true,
+                false,
+            ),
+        ] {
+            let files = [("example.gleam", source), ("slop-detector.toml", config)];
+            let output = run(&["gleam"], &files).expect("CLI runs");
+            let stdout = String::from_utf8(output.stdout).expect("stdout is UTF-8");
+            let stderr = String::from_utf8(output.stderr).expect("stderr is UTF-8");
+            let violation_exit_code: i32 = 1;
+            assert_eq!(
+                output.status.code(),
+                Some(violation_exit_code),
+                "{stdout}\n{stderr}"
+            );
+            assert!(stderr.is_empty(), "{stderr}");
+            assert_eq!(stdout.contains(type_rule), expect_type, "{stdout}");
+            assert_eq!(stdout.contains(value_rule), expect_value, "{stdout}");
+        }
+    }
+
+    #[test]
     fn config_creation_flag_works_before_and_after_language() {
         for args in [
             ["js", "--create-config-for-violations"],
