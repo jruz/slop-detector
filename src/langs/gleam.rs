@@ -29,6 +29,11 @@ struct GleamRule {
 
 const GLEAM_RULES: &[GleamRule] = &[
     GleamRule {
+        check: check_no_nolint,
+        hint: Some("remove the directive; only avoid_panic on public main is allowed"),
+        name: "no-nolint",
+    },
+    GleamRule {
         check: check_no_discarded_error_fields,
         hint: Some("log or propagate error details instead of discarding them"),
         name: "no-discarded-error-fields",
@@ -111,6 +116,72 @@ fn create_parser() -> Result<Parser, tree_sitter::LanguageError> {
     let language = tree_sitter_gleam::LANGUAGE.into();
     parser.set_language(&language)?;
     Ok(parser)
+}
+
+fn allowed_nolint(comment: Node<'_>, source: &str) -> bool {
+    let bytes = source.as_bytes();
+    if comment.utf8_text(bytes) != Ok("// nolint: avoid_panic") {
+        return false;
+    }
+    let Some(parent) = comment.parent() else {
+        return false;
+    };
+    if parent.kind() != "source_file" {
+        return false;
+    }
+    let line_start = comment.start_byte() - comment.start_position().column;
+    let Some(prefix) = source.get(line_start..comment.start_byte()) else {
+        return false;
+    };
+    if !prefix.trim().is_empty() {
+        return false;
+    }
+    let Some(function) = comment.next_named_sibling() else {
+        return false;
+    };
+    if function.kind() != "function"
+        || function.start_position().row != comment.end_position().row + 1
+    {
+        return false;
+    }
+    let Some(name) = function.child_by_field_name("name") else {
+        return false;
+    };
+    let mut walker = function.walk();
+    name.utf8_text(bytes) == Ok("main")
+        && function.named_children(&mut walker).any(|child| {
+            child.kind() == "visibility_modifier" && child.utf8_text(bytes) == Ok("pub")
+        })
+}
+
+fn find_nolint(node: Node<'_>, source: &str, errors: &mut Vec<String>) {
+    let bytes = source.as_bytes();
+    if node.kind() == "comment"
+        && let Ok(text) = node.utf8_text(bytes)
+        && let Some(directive) = text.strip_prefix("//")
+    {
+        let directive = directive.trim_start();
+        if let Some(suffix) = directive.strip_prefix("nolint")
+            && (suffix.is_empty()
+                || suffix.starts_with(':')
+                || suffix.starts_with(char::is_whitespace))
+            && !allowed_nolint(node, source)
+        {
+            let line = node.start_position().row + 1;
+            errors.push(format!("line {line}: nolint directive"));
+        }
+    }
+    let mut walker = node.walk();
+    for child in node.named_children(&mut walker) {
+        find_nolint(child, source, errors);
+    }
+}
+
+fn check_no_nolint(source: &str, tree: &Tree) -> Vec<String> {
+    let mut errors = Vec::new();
+    let root = tree.root_node();
+    find_nolint(root, source, &mut errors);
+    errors
 }
 
 fn check_unqualified_imports(source: &str, tree: &Tree, types: bool) -> Vec<String> {
