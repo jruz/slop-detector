@@ -1,21 +1,21 @@
 {
-  "version": "0.2.0",
+  "version": "0.2.1",
   "platforms": {
     "x86_64-linux": {
       "asset": "slop-detector-unknown-linux-musl-x86_64",
-      "hash": "sha256-q0ro8s/suREIf8GeHSmiGW4AynpNLIYWNIIL1PK8oC8="
+      "hash": "sha256-r53Q28677M3/hV21lEytk2OdAEBrUL2b8nM04xm4WzI="
     },
     "aarch64-linux": {
       "asset": "slop-detector-unknown-linux-musl-aarch64",
-      "hash": "sha256-p3Na1/yoypDtZKfWiEKDFUgTDPPEUFcC5X5k+vQ+juU="
+      "hash": "sha256-FBrvoyABISdtwumNlGVnsNF2b3leLJOF/MWwt7o3siI="
     },
     "x86_64-darwin": {
       "asset": "slop-detector-apple-darwin-x86_64",
-      "hash": "sha256-Wk/N00M8vmwUJkDZchV8HEwS8QgBeQ4QyKdk+8jeQyQ="
+      "hash": "sha256-QBrqRHtyDGres8HtoicFZqKbQKZuBhpX7XMCWmyObBw="
     },
     "aarch64-darwin": {
       "asset": "slop-detector-apple-darwin-aarch64",
-      "hash": "sha256-2eKMahRzRYYJ0e1adOWLD4sLdYvhW1B/UfcKZqJLy6w="
+      "hash": "sha256-wElD/PuBPRCgxdfFBiv7W9JsrK1s4zWkhGiNXZr6fV4="
     }
   }
 }
