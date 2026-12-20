@@ -1,7 +1,7 @@
 use lib/log.nu
 use lib/targets.nu [TARGETS]
 
-const BUILD_IMAGE = 'docker.io/messense/cargo-zigbuild:0.24.1'
+const BUILD_IMAGE = 'docker.io/messense/cargo-zigbuild:0.25.0'
 const DIST_DIR = 'target/dist'
 
 
