@@ -55,11 +55,11 @@ Create `slop-detector.toml` to ignore violations:
 
 ```toml
 [ignore]
-rules = ["no-interface"]           # Ignore rules globally
-files = ["legacy/"]                # Ignore files by pattern
+rules = ["no-interface"] # Ignore rules globally
+files = ["legacy/"] # Ignore files by pattern
 
 [ignore.by-rule]
-no-throw = ["src/cli.ts"]          # Ignore specific rule in specific files
+no-throw = ["src/cli.ts"] # Ignore specific rule in specific files
 ```
 
 Generate config from current violations:
