@@ -47,9 +47,7 @@ nushell-fix:
         --hidden \
         --exclude tests/fixtures \
         --extension nu \
-        --exec-batch nu-lint \
-        --config .tools/nu-lint.toml \
-        --fix
+        --exec-batch nu-lint fix --config .tools/nu-lint.toml
 
 woodpecker-check:
     woodpecker-cli lint .woodpecker/*.yml
