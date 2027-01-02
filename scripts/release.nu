@@ -216,7 +216,7 @@ def is-older [version: string, current: string]: nothing -> bool {
 def build-artifacts [name: string]: nothing -> list<path> {
     with-env {REVISION: (head-commit)} {
         ^nix develop --no-update-lock-file --command just check test
-        ^nu scripts/build.nu all release
+        ^just rust::build all release
     }
     $TARGETS | each {|target| $"target/dist/($name)-($target.os)-($target.arch)" }
 }

@@ -43,7 +43,7 @@ tree-sitter-just = "=0.1.0"
 tree-sitter-swift = "=0.6.0"
 
 [build-dependencies]
-thiserror = "=2.0.21"
+thiserror = "=2.0.24"
 
 [lints.rust]
 future_incompatible = "forbid"
